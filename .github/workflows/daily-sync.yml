@@ -1,0 +1,41 @@
+name: Daily KB sync
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 02:17 UTC = 09:17 giờ Việt Nam, mỗi ngày
+  workflow_dispatch:        # cho phép bấm chạy tay để test
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t optibot-job .
+
+      - name: Run sync job (scrape -> delta -> upload)
+        env:
+          API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: docker run --name job -e API_KEY optibot-job
+
+      - name: Copy last run report
+        if: always()
+        run: docker cp job:/app/last_run.json . || echo "no report"
+
+      - name: Write summary
+        if: always()
+        run: |
+          echo '### Last run' >> $GITHUB_STEP_SUMMARY
+          echo '```json' >> $GITHUB_STEP_SUMMARY
+          cat last_run.json >> $GITHUB_STEP_SUMMARY || true
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload last run artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-run
+          path: last_run.json
+          if-no-files-found: warn
