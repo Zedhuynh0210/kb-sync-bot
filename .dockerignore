@@ -1,6 +1,5 @@
 .env
 .venv/
 articles/
-docs/
 __pycache__/
 last_run.json
